@@ -14,7 +14,7 @@ declare(strict_types=1);
 */
 
 return [
-    'name' => env('APP_NAME', 'Boilerplate'),
+    'name' => env('APP_NAME', 'Compact'),
 
     // The framework hard-codes UTC; reading it from the environment lets a
     // deployment set its own without editing config.

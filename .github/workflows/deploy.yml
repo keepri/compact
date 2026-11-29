@@ -42,19 +42,9 @@ jobs:
           --health-retries=20
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      # setup-node first: under act, setup-php's PATH changes hide the image's node.
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.5'
-          extensions: intl, zip, bcmath, pdo_mysql, mbstring
-          coverage: none
+      - uses: ./.github/actions/setup
 
       # Every variable of the job's GitHub environment becomes a real env var
       # for the steps below, so those keys live only in GitHub. The heredoc
@@ -97,3 +87,57 @@ jobs:
       - run: make analyse
 
       - run: make test
+
+  build:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup
+
+      # Scripts on: package:discover caches the production package list and
+      # filament:upgrade publishes the panel's assets into public/. The
+      # ide-helper step skips itself, its package is dev-only.
+      - name: Install production PHP dependencies
+        run: composer install --no-dev --optimize-autoloader --no-interaction --no-progress --prefer-dist
+
+      - run: npm ci
+
+      - run: npm run build
+
+      # Name what the server runs instead of excluding what it does not, so no
+      # stray file (.env.testing, .ai/, node_modules/) can ride along.
+      - name: Package the release
+        run: >-
+          tar -czf release.tar.gz
+          app artisan bootstrap composer.json config database lang
+          public resources routes storage vendor
+
+      # Prove the package boots on its own, away from the checkout.
+      - name: Check the release
+        run: |
+          mkdir "$RUNNER_TEMP/release"
+          tar -xzf release.tar.gz -C "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release"
+          test -f public/build/manifest.json
+          test -d public/css/filament
+          test -d public/js/filament
+          test -f vendor/autoload.php
+          test ! -d vendor/pestphp
+          test ! -d vendor/laravel/boost
+          test ! -d node_modules
+          php artisan about --only=environment
+          php artisan route:list > /dev/null
+
+      # Hands the package to the deploy job (each job is a fresh machine).
+      # Skipped under act: its local artifact server rejects v6+ uploads
+      # (nektos/act#6114). Drop the condition once that is fixed.
+      - uses: actions/upload-artifact@v7
+        if: ${{ !env.ACT }}
+        with:
+          name: release
+          path: release.tar.gz
+          retention-days: 1

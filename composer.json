@@ -4,7 +4,6 @@
     "type": "project",
     "description": "The website of Compact, built on Laravel 12, Filament v4, Livewire 3 and Tailwind CSS v4.",
     "keywords": ["laravel", "filament", "compact"],
-    "license": "MIT",
     "require": {
         "php": "^8.5",
         "bezhansalleh/filament-language-switch": "^4.0",
